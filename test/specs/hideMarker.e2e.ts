@@ -229,6 +229,12 @@ describe('Marker toggle in the settings tab', function () {
     // Not saved: a callout on its character has no icon in data.json.
     expect((await getSettings())[0]).not.toHaveProperty('icon');
 
+    // Rebuilt rows, as reopening the tab (or an add, delete or reorder)
+    // makes them, still have it.
+    await closeSettings();
+    await openPluginSettings();
+    expect((await markerToggle(0)).iconLabel).toBe('Show the icon');
+
     await clickMarkerSegment(0, 'icon');
     expect((await getSettings())[0].icon).toBe('lucide-star');
   });

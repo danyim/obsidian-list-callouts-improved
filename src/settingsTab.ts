@@ -453,6 +453,15 @@ function buildMarkerColorControls(
 const MAX_TOGGLE_CHAR_LENGTH = 2;
 
 /**
+ * The icon each callout last had, so its marker toggle can bring it back
+ * after a switch to the character, which drops the icon from the settings.
+ * Outside the toggle, so it outlasts the row being rebuilt (an add, delete
+ * or reorder redraws every row); keyed by the callout object, which those
+ * keep, and weakly, so a deleted callout's entry goes with it.
+ */
+const rememberedIcons = new WeakMap<Callout, string>();
+
+/**
  * The marker toggle of a callout (#74): one control of three segments for
  * what its marker shows, the character, an icon, or nothing. Each segment
  * shows what it would draw, and the chosen one takes the callout's colors,
@@ -475,10 +484,10 @@ function buildMarkerControls(
   callout: Callout,
   onChange: () => void
 ): () => void {
-  // Kept so the character segment can be undone from the icon segment.
   // Not saved: a callout showing its character has no icon in data.json,
   // which keeps the file meaning the same thing to List Callouts.
-  let lastIcon = callout.icon;
+  if (callout.icon) rememberedIcons.set(callout, callout.icon);
+  const lastIcon = () => rememberedIcons.get(callout);
 
   const group = container.createDiv({
     cls: 'lc-marker-mode',
@@ -509,7 +518,7 @@ function buildMarkerControls(
     charBtn.setAttribute('aria-label', 'Show the character');
 
     iconBtn.empty();
-    const icon = callout.icon ?? lastIcon;
+    const icon = callout.icon ?? lastIcon();
     setIcon(iconBtn, icon ?? 'smile-plus');
     const iconLabel =
       mode === 'icon' ? 'Change icon' : icon ? 'Show the icon' : 'Set icon';
@@ -536,7 +545,8 @@ function buildMarkerControls(
     group,
     () => plugin.loadAllIcons(),
     (icon) => {
-      callout.icon = lastIcon = icon;
+      callout.icon = icon;
+      rememberedIcons.set(callout, icon);
       delete callout.hideMarker;
       commit();
     }
@@ -552,7 +562,7 @@ function buildMarkerControls(
 
   iconBtn.addEventListener('click', (e) => {
     e.preventDefault();
-    const icon = callout.icon ?? lastIcon;
+    const icon = callout.icon ?? lastIcon();
     if (markerMode(callout) !== 'icon' && icon) {
       callout.icon = icon;
       delete callout.hideMarker;
@@ -565,7 +575,7 @@ function buildMarkerControls(
   noneBtn.addEventListener('click', (e) => {
     e.preventDefault();
     if (markerMode(callout) === 'none') return;
-    if (!callout.icon && lastIcon) callout.icon = lastIcon;
+    if (!callout.icon && lastIcon()) callout.icon = lastIcon();
     callout.hideMarker = true;
     commit();
   });
