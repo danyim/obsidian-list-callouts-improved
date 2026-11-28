@@ -359,7 +359,9 @@ function inTopmostModal<T>(
       const button = () =>
         modal
           ? Array.from(modal.querySelectorAll('button')).find(
-              (b) => (b.textContent ?? '').trim() === value
+              (b) =>
+                (b.textContent ?? '').trim() === value ||
+                b.getAttribute('aria-label') === value
             )
           : undefined;
 
@@ -526,9 +528,7 @@ export function iconMenuGeometry(): Promise<null | {
       '.modal-container .modal:not(.mod-settings)'
     );
     const scope = (modals[modals.length - 1] ?? doc.body) as HTMLElement;
-    const btn = Array.from(scope.querySelectorAll('button')).find((b) =>
-      /set icon/i.test(b.textContent ?? '')
-    );
+    const btn = scope.querySelector<HTMLElement>('.lc-marker-icon');
 
     const m = menu.getBoundingClientRect();
     const b = btn?.getBoundingClientRect();
@@ -574,7 +574,7 @@ export function iconMenuGeometry(): Promise<null | {
   });
 }
 
-/** Click the "Set icon" button inside the topmost dialog. */
+/** Click the marker toggle's "Set icon" segment inside the topmost dialog. */
 export async function openIconMenuInModal(): Promise<void> {
   await clickModalButton('Set icon');
   await browser.waitUntil(async () => (await iconMenuGeometry()) !== null, {
@@ -614,9 +614,7 @@ export async function openIconMenuInTab(): Promise<{
     const tab = root.closest<HTMLElement>('.vertical-tab-content');
     const win = root.ownerDocument.defaultView ?? window;
 
-    const buttons = Array.from(root.querySelectorAll('button')).filter((b) =>
-      /set icon/i.test(b.textContent ?? '')
-    );
+    const buttons = root.querySelectorAll<HTMLElement>('.lc-marker-icon');
     const btn = buttons[buttons.length - 1];
 
     // Into view, as a user would have it, rather than to the very end of
@@ -1756,4 +1754,105 @@ export async function setCalloutManagerEnabled(on: boolean): Promise<void> {
     CALLOUT_MANAGER_ID,
     on
   );
+}
+
+export type MarkerSegment = 'char' | 'icon' | 'none';
+
+export interface MarkerToggle {
+  /** The segment shown as chosen. */
+  active: MarkerSegment | null;
+  /** The icon segment's label: "Set icon", "Show the icon" or "Change icon". */
+  iconLabel: string;
+  /** What the character segment shows, or '' when it shows a glyph. */
+  charText: string;
+  /** Whether the form's preview draws a marker. */
+  previewMarker: boolean;
+  /** The preview line's text after the bullet. */
+  previewText: string;
+}
+
+/**
+ * Read, or click a segment of, the marker toggle of the settings row at
+ * `index`, or of the open add-callout dialog when `index` is null.
+ */
+function inMarkerToggle(
+  index: number | null,
+  segment: MarkerSegment | null
+): Promise<MarkerToggle | null> {
+  return browser.executeObsidian(
+    ({ app }, i: number | null, click: string | null) => {
+      const tab = (app as any).setting.activeTab?.containerEl as
+        HTMLElement | undefined;
+
+      let root: Element | null = null;
+      if (i === null) {
+        const docs = [tab?.ownerDocument, document].filter(
+          (d, k, all): d is Document => !!d && all.indexOf(d) === k
+        );
+        for (const doc of docs) {
+          const found = doc.querySelectorAll(
+            '.modal-container .modal:not(.mod-settings)'
+          );
+          if (found.length) {
+            root = found[found.length - 1];
+            break;
+          }
+        }
+      } else {
+        root = tab?.querySelectorAll('.lc-setting')[i] ?? null;
+      }
+      if (!root) throw new Error(`No callout form (index ${String(i)})`);
+
+      const group = root.querySelector<HTMLElement>('.lc-marker-mode');
+      if (!group) throw new Error('No marker toggle');
+
+      if (click) {
+        group.querySelector<HTMLElement>(`.lc-marker-${click}`)?.click();
+        return null;
+      }
+
+      const active = group.querySelector<HTMLElement>(
+        '.lc-marker-segment.is-active'
+      );
+      const charBtn = group.querySelector<HTMLElement>('.lc-marker-char');
+      const preview = root.querySelector<HTMLElement>(
+        '.lc-callout-container .lc-list-callout'
+      );
+      return {
+        active: active
+          ? ((['char', 'icon', 'none'] as const).find((m) =>
+              active.classList.contains(`lc-marker-${m}`)
+            ) ?? null)
+          : null,
+        iconLabel:
+          group
+            .querySelector<HTMLElement>('.lc-marker-icon')
+            ?.getAttribute('aria-label') ?? '',
+        charText: charBtn?.querySelector('svg')
+          ? ''
+          : (charBtn?.textContent ?? ''),
+        previewMarker: !!preview?.querySelector('.lc-list-marker'),
+        previewText:
+          preview?.querySelector<HTMLElement>('.cm-list-1:last-child')
+            ?.textContent ?? '',
+      };
+    },
+    index,
+    segment
+  );
+}
+
+/** The marker toggle of the settings row at `index` (null: the dialog). */
+export async function markerToggle(
+  index: number | null
+): Promise<MarkerToggle> {
+  return inMarkerToggle(index, null);
+}
+
+/** Click one segment of a marker toggle (null `index`: the dialog). */
+export async function clickMarkerSegment(
+  index: number | null,
+  segment: MarkerSegment
+): Promise<void> {
+  await inMarkerToggle(index, segment);
 }

@@ -601,6 +601,62 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
   margin-right: 10px;
 }
 
+/* The marker toggle (#74): character, icon or nothing, as one control of
+   three icon-sized segments, so it takes about the room the "Set icon"
+   button and its trash used to and a phone row keeps to two lines. The
+   group carries the button look (border, shadow); its segments are bare.
+   The chosen segment is tinted like the callout's band and drawn in its
+   marker color: a small copy of the marker the preview shows. Built from
+   <button>s for focus and keyboard, so it undoes Obsidian's button styling,
+   phone widths included, inside the group. */
+.lc-marker-mode {
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: var(--input-height);
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--button-radius);
+  background-color: var(--interactive-normal);
+  box-shadow: var(--input-shadow);
+}
+
+.lc-input-container .lc-marker-mode > .lc-marker-segment {
+  flex: 0 0 auto;
+  width: calc(var(--input-height) - 6px);
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: calc(var(--button-radius) - 2px);
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+  font-weight: bold;
+  font-size: var(--font-ui-small);
+  cursor: var(--cursor);
+  --icon-size: var(--icon-s);
+}
+
+.lc-input-container .lc-marker-mode > .lc-marker-segment:hover {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.lc-input-container .lc-marker-mode > .lc-marker-segment.is-active {
+  background-color: rgba(var(--lc-callout-color), 0.2);
+  color: rgb(var(--lc-callout-marker-color, var(--lc-callout-color)));
+}
+
+/* No marker has no color to show, so its segment, when chosen, is tinted
+   like the others but keeps a neutral glyph. */
+.lc-input-container .lc-marker-mode > .lc-marker-none.is-active {
+  color: var(--text-normal);
+}
+
+.lc-input-container .lc-marker-mode > .lc-marker-segment:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+
 /* In the settings tab the icon picker is placed from its button's offsets,
    so the row has to be the positioning context for both of them -- otherwise
    the two are measured against different ancestors. (In the Add callout
@@ -614,7 +670,7 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
    plus the list's delete and drag buttons into eight lines per callout.
    Instead, two lines:
 
-     [color] [ char                ] [Set icon] [trash]
+     [color] [ char                ] [ & | * | o ]
      [ Default marker color     ] [marker] [x] [=]
 
    The list's delete and drag buttons are appended to the control column
@@ -640,7 +696,7 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
   min-width: 3.5em;
 }
 
-/* The icon button keeps the width of its content. A basis of auto
+/* Buttons keep the width of their content. A basis of auto
    rather than 0: Obsidian's ButtonComponent marks a button mod-loading
    (overflow: hidden, so no automatic minimum width) for as long as its
    click handler runs, and with a basis of 0 the button's hypothetical size
@@ -653,9 +709,10 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
   width: auto;
 }
 
-/* The trash that clears the icon keeps its size too. */
-.is-phone .setting-item.lc-setting .lc-clear-icon {
-  flex: 0 0 auto;
+/* The marker toggle's segments are buttons too, and keep the toggle's own
+   size rather than the content width above. */
+.is-phone .setting-item.lc-setting .lc-marker-mode > .lc-marker-segment {
+  width: calc(var(--input-height) - 6px);
 }
 
 /* Flex breaks lines by each item's flex-basis, before any shrinking, so

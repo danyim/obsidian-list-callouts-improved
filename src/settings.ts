@@ -12,12 +12,35 @@ export interface Callout {
   markerColor?: string;
   icon?: string;
   /**
+   * Draw no marker at all, only the callout's color (#74). Kept apart from
+   * `icon` rather than folded into it, so an icon chosen earlier comes back
+   * when the marker is shown again. Absent rather than false when the marker
+   * is shown, like `markerColor`.
+   */
+  hideMarker?: boolean;
+  /**
    * Marked the user-created callouts back when the built-in seven were fixed
    * and had to be told apart from them. Callouts are one reorderable list now
    * and nothing branches on this, but it is still written and preserved so a
    * `data.json` stays readable by List Callouts, which we can import from.
    */
   custom?: boolean;
+}
+
+/** What a callout's marker shows: its character, its icon, or nothing. */
+export type MarkerMode = 'char' | 'icon' | 'none';
+
+export function markerMode(callout: Callout): MarkerMode {
+  if (callout.hideMarker) return 'none';
+  return callout.icon ? 'icon' : 'char';
+}
+
+/**
+ * The icon a callout's marker draws, if any: none while the marker is
+ * hidden, even with an icon kept for when it is shown again.
+ */
+export function markerIcon(callout: Callout): string | undefined {
+  return callout.hideMarker ? undefined : callout.icon;
 }
 
 /**
