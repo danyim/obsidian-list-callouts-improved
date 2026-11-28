@@ -1,6 +1,11 @@
 import { MarkdownPostProcessor, setIcon } from 'obsidian';
 
-import { Callout, CalloutConfig, applyCalloutColors } from './settings';
+import {
+  Callout,
+  CalloutConfig,
+  applyCalloutColors,
+  markerIcon,
+} from './settings';
 import { calloutForTag, tagCanStartAfter } from './tags';
 
 function getFirstTextNode(li: HTMLElement) {
@@ -122,10 +127,12 @@ function findTagCallout(
 /**
  * Swap a tag that named a callout for the callout's icon. With no icon the
  * tag stays as it was, a link to its search, since its own text is all a
- * marker could show.
+ * marker could show. So it does with the marker hidden: the tag is text the
+ * user wrote, not a marker.
  */
 function replaceTag(tagEl: HTMLElement, callout: Callout) {
-  if (!callout.icon) return;
+  const icon = markerIcon(callout);
+  if (!icon) return;
 
   const text = tagEl.textContent ?? '';
   tagEl.replaceWith(
@@ -135,7 +142,7 @@ function replaceTag(tagEl: HTMLElement, callout: Callout) {
         text,
         attr: { 'aria-label': text },
       },
-      (span) => setIcon(span, callout.icon)
+      (span) => setIcon(span, icon)
     )
   );
 }
@@ -201,6 +208,8 @@ function decorateHighlights(el: HTMLElement, config: CalloutConfig) {
     mark.setAttribute('data-callout', callout.char);
     applyCalloutColors(mark, callout);
 
+    if (callout.hideMarker) return;
+
     mark.prepend(
       createSpan(
         {
@@ -251,6 +260,12 @@ export function buildPostProcessor(
 
         node.replaceWith(
           createFragment((f) => {
+            // No marker (#74): the character and the space after it go, so
+            // the text starts where the marker would have.
+            if (callout.hideMarker) {
+              f.append(text.slice(callout.char.length).replace(/^ /, ''));
+              return;
+            }
             f.append(
               createSpan(
                 {

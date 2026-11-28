@@ -22,7 +22,12 @@ import {
 } from '@codemirror/view';
 import { editorLivePreviewField, setIcon } from 'obsidian';
 
-import { Callout, CalloutConfig, calloutColorStyle } from './settings';
+import {
+  Callout,
+  CalloutConfig,
+  calloutColorStyle,
+  markerIcon,
+} from './settings';
 import { tagMatches } from './tags';
 
 export const setConfig = StateEffect.define<CalloutConfig>();
@@ -654,9 +659,11 @@ function addHighlightDeco(
     builder.add(
       contentFrom,
       markerTo,
-      Decoration.replace({
-        widget: new HighlightMarker(callout.char, callout.icon, revision),
-      })
+      callout.hideMarker
+        ? Decoration.replace({})
+        : Decoration.replace({
+            widget: new HighlightMarker(callout.char, callout.icon, revision),
+          })
     );
   }
 }
@@ -765,7 +772,8 @@ function addHighlightDecos(
 /**
  * Swap a tag that named a callout for the callout's icon, in Live Preview.
  * The tag is left as Obsidian draws it when the callout has no icon, since
- * the tag's own text is then all a marker could show, and in source mode,
+ * the tag's own text is then all a marker could show, or a hidden marker,
+ * since the tag is text the user wrote and not a marker, and in source mode,
  * which shows the markdown as typed. While the selection touches it, the
  * tag is shown as well, so it can be edited, as a highlight's `==& ` is.
  */
@@ -777,7 +785,8 @@ function addTagMarker(
   stats?: BuildStats
 ) {
   const { callout, markerFrom, markerTo, tag } = head;
-  if (!callout.icon || !isLivePreview(state)) return;
+  const icon = markerIcon(callout);
+  if (!icon || !isLivePreview(state)) return;
 
   if (stats) stats.tagIcons++;
   if (selectionTouches(state, markerFrom, markerTo)) return;
@@ -786,7 +795,7 @@ function addTagMarker(
     markerFrom,
     markerTo,
     Decoration.replace({
-      widget: new CalloutMarker(tag, callout.icon, revision, true),
+      widget: new CalloutMarker(tag, icon, revision, true),
     })
   );
 }
@@ -914,6 +923,16 @@ export function buildCalloutDecos(
 
         if (head?.tag) {
           addTagMarker(inline, state, head, config.iconRevision, stats);
+        } else if (head && run.hideMarker && livePreview) {
+          // No marker (#74): the character goes, and the space after it,
+          // which the callout pattern always has, so the text starts where
+          // the marker would have. Source mode tints the character below as
+          // usual, since it shows the markdown as typed.
+          inline.add(
+            head.markerFrom,
+            head.markerTo + 1,
+            Decoration.replace({})
+          );
         } else if (head) {
           // Decorate the callout marker: the widget in place of the
           // character, or the character itself, tinted, in source mode.

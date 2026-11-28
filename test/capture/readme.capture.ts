@@ -839,9 +839,7 @@ async function captureIconPicker(name: string, hover?: string): Promise<void> {
   const { original } = await enterSettingsWindow();
 
   const opened = await browser.execute(() => {
-    const button = Array.from(document.querySelectorAll('button')).find(
-      (b) => (b.textContent ?? '').trim() === 'Set icon'
-    );
+    const button = document.querySelector<HTMLElement>('.lc-marker-icon');
     if (!button) return false;
 
     button.click();
@@ -850,7 +848,7 @@ async function captureIconPicker(name: string, hover?: string): Promise<void> {
 
   if (!opened) {
     await browser.switchToWindow(original);
-    throw new Error('No "Set icon" button in the settings tab');
+    throw new Error('No icon segment in the settings tab');
   }
 
   await browser
@@ -884,9 +882,7 @@ async function captureIconPicker(name: string, hover?: string): Promise<void> {
   // directly from the button's now-settled rect instead of waiting on
   // that listener.
   await browser.execute(() => {
-    const button = Array.from(document.querySelectorAll('button')).find(
-      (b) => (b.textContent ?? '').trim() === 'Set icon'
-    );
+    const button = document.querySelector<HTMLElement>('.lc-marker-icon');
     const menu = document.querySelector<HTMLElement>('.lc-menu');
     if (!button || !menu) return;
 
@@ -1350,14 +1346,12 @@ async function captureAddCalloutIconPicker(name: string): Promise<void> {
   try {
     const opened = await browser.execute((modalSel: string) => {
       const modal = document.querySelector<HTMLElement>(modalSel);
-      const btn = Array.from(modal?.querySelectorAll('button') ?? []).find(
-        (b) => (b.textContent ?? '').trim() === 'Set icon'
-      );
+      const btn = modal?.querySelector<HTMLElement>('.lc-marker-icon');
       if (!btn) return false;
       btn.click();
       return true;
     }, TOP_MODAL);
-    if (!opened) throw new Error('No "Set icon" button in the dialog');
+    if (!opened) throw new Error('No icon segment in the dialog');
 
     await browser.waitUntil(
       () => browser.$(`${TOP_MODAL} .lc-menu .clickable-icon`).isExisting(),

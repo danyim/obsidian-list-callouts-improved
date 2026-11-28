@@ -29,6 +29,7 @@ import {
   iconTooltip,
   iconTooltipDelay,
   isMobile,
+  markerToggle,
   modalButtonRowBorder,
   modalSubmitDisabled,
   modalText,
@@ -74,7 +75,7 @@ describe('Adding a callout', function () {
   it('opens a modal with the callout form', async function () {
     const text = await modalText();
     expect(text).toContain('Add callout');
-    expect(text).toContain('Set icon');
+    expect((await markerToggle(null)).active).toBe('char');
   });
 
   it('refuses a character already used by another callout', async function () {
@@ -216,7 +217,10 @@ describe('Adding a callout', function () {
 
       await searchIconMenuFor('star', 'lucide-star');
       await clickIconInMenu('lucide-star');
-      expect(await modalText()).not.toContain('Set icon');
+      expect(await markerToggle(null)).toMatchObject({
+        active: 'icon',
+        iconLabel: 'Change icon',
+      });
     });
 
     it('names an icon in a tooltip as soon as it is hovered', async function () {

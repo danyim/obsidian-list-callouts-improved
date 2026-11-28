@@ -19,7 +19,7 @@ An item whose text runs onto further lines is one callout: the band covers every
 
 ![Three list items, two of them running onto further lines and one of those nested, each painted as a single band covering all of its lines, shown in light and dark mode](screenshots/callout-multiline.png)
 
-Characters, icons, and colors are all configurable, and you can add your own callouts:
+Characters, icons, and colors are all configurable, and you can add your own callouts. Each callout's marker toggle picks what its marker shows: the character, an icon (the middle segment opens the picker), or nothing at all, leaving only the callout's color. A hidden marker hides the character in Live Preview and reading view, highlights included, and source mode still shows it. With **Tag callouts** on, a tag callout keeps its tag either way. Hiding a marker keeps its icon, so the icon segment brings it back in one click:
 
 ![The plugin settings tab with the icon picker open and a tooltip naming the hovered icon, in light and dark mode](screenshots/settings-icon-picker.png)
 

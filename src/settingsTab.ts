@@ -35,6 +35,7 @@ import {
   HighlightSettings,
   NEW_CALLOUT_COLOR,
   calloutColorStyle,
+  markerMode,
 } from './settings';
 
 // Build a static CM6 list line with callout markup applied
@@ -63,16 +64,20 @@ export function buildSettingCallout(root: HTMLElement, callout: Callout) {
             }
           );
           mockListLine.createSpan({ cls: 'lc-list-bg' });
-          mockListLine.createSpan({ cls: 'lc-list-marker' }, (span) => {
-            if (callout.icon) {
-              setIcon(span, callout.icon);
-            } else {
-              span.appendText(callout.char);
-            }
-          });
+          // With no marker the space after it goes too, as in the editor.
+          const mode = markerMode(callout);
+          if (mode !== 'none') {
+            mockListLine.createSpan({ cls: 'lc-list-marker' }, (span) => {
+              if (mode === 'icon') {
+                setIcon(span, callout.icon);
+              } else {
+                span.appendText(callout.char);
+              }
+            });
+          }
           mockListLine.createSpan({
             cls: 'cm-list-1',
-            text: ' Lorem ipsum dolor sit amet, consectetur adipiscing elit.',
+            text: `${mode === 'none' ? '' : ' '}Lorem ipsum dolor sit amet, consectetur adipiscing elit.`,
           });
         }
       );
@@ -87,13 +92,22 @@ export function buildSettingCallout(root: HTMLElement, callout: Callout) {
  */
 const ICON_PAGE_SIZE = 120;
 
+/**
+ * Build the icon picker for `anchorEl`, which it opens under (or over), and
+ * return what opens it, or closes it when open. The caller decides when that
+ * is: the marker toggle's icon segment only opens it when there is no icon
+ * for the segment to bring back. The menu goes in after `insertAfter`, the
+ * anchor's toggle rather than the segment itself, so it is not one of the
+ * toggle's flex items; both are placed against the same container.
+ */
 function attachIconMenu(
-  btn: ButtonComponent,
+  anchorEl: HTMLElement,
+  insertAfter: HTMLElement,
   loadAllIcons: () => Promise<boolean>,
-  onSelect: (icon: null | string) => void
-) {
+  onSelect: (icon: string) => void
+): () => void {
   let menuRef: HTMLDivElement = null;
-  const btnEl = btn.buttonEl;
+  const btnEl = anchorEl;
 
   // Undoes what opening the menu changed on its dialog, if anything.
   let restoreDialog = () => {};
@@ -104,8 +118,7 @@ function attachIconMenu(
     restoreDialog = () => {};
   };
 
-  btn.onClick((e) => {
-    e.preventDefault();
+  return () => {
     // The settings tab has a scrolling pane around the row; a dialog
     // (NewCalloutModal) does not, and the two position the menu differently.
     const inDialog = !btnEl.closest('.vertical-tab-content');
@@ -195,7 +208,7 @@ function attachIconMenu(
 
     createDiv('lc-menu', (menu) => {
       menuRef = menu;
-      btnEl.after(menuRef);
+      insertAfter.after(menuRef);
 
       // Obsidian 1.15.1 sets will-change: transform on a phone's dialogs,
       // inline. That makes the dialog the containing block for position:
@@ -238,8 +251,6 @@ function attachIconMenu(
             // back to its default second of hover.
             setTooltip(item, icon, { delay: 1 });
             item.onClickEvent(() => {
-              btn.buttonEl.empty();
-              btn.setIcon(icon);
               onSelect(icon);
               destroyEventHandlers();
               closeMenu();
@@ -335,7 +346,7 @@ function attachIconMenu(
     btnEl.win.setTimeout(() => {
       btnEl.win.addEventListener('click', clickOutside);
     }, 10);
-  });
+  };
 }
 
 function parseRgb(color: string) {
@@ -434,54 +445,143 @@ function buildMarkerColorControls(
 }
 
 /**
- * The icon controls of a callout: a button that opens the icon picker and
- * shows the chosen icon (or "Set icon" while there is none), and a trash
- * button after it that clears the icon. The trash is only shown while there
- * is an icon to clear. Edits `callout` in place and calls `onChange` after
- * each change.
+ * The longest character the marker toggle shows as itself. Anything longer,
+ * such as a tag callout's `#meeting`, would widen the toggle past the icons
+ * beside it, so it gets a stand-in glyph instead: the character input next
+ * to it already shows the whole thing.
  */
-function buildIconControls(
+const MAX_TOGGLE_CHAR_LENGTH = 2;
+
+/**
+ * The icon each callout last had, so its marker toggle can bring it back
+ * after a switch to the character, which drops the icon from the settings.
+ * Outside the toggle, so it outlasts the row being rebuilt (an add, delete
+ * or reorder redraws every row); keyed by the callout object, which those
+ * keep, and weakly, so a deleted callout's entry goes with it.
+ */
+const rememberedIcons = new WeakMap<Callout, string>();
+
+/**
+ * The marker toggle of a callout (#74): one control of three segments for
+ * what its marker shows, the character, an icon, or nothing. Each segment
+ * shows what it would draw, and the chosen one takes the callout's colors,
+ * so the toggle reads as a small copy of the preview above it. Icon-sized,
+ * so on a phone it fits the line the character input is on, which shrinks
+ * for it, and the row stays two lines.
+ *
+ * The icon segment opens the icon picker, unless there is an icon to bring
+ * back: switching to the character or to nothing keeps the icon for the
+ * session, and hiding keeps it saved too (see `Callout.hideMarker`), so one
+ * click restores it. While the icon is showing, the segment opens the picker
+ * to change it.
+ *
+ * Edits `callout` in place and calls `onChange` after each change. Returns
+ * what redraws the toggle, for when the character or colors change.
+ */
+function buildMarkerControls(
   container: HTMLElement,
   plugin: ListCalloutsPlugin,
   callout: Callout,
   onChange: () => void
-) {
-  const iconBtn = new ButtonComponent(container);
-  const clearBtn = new ExtraButtonComponent(container)
-    .setIcon('trash')
-    .setTooltip('Clear icon')
-    .onClick(() => {
-      delete callout.icon;
-      render();
-      onChange();
-    });
-  clearBtn.extraSettingsEl.addClass('lc-clear-icon');
+): () => void {
+  // Not saved: a callout showing its character has no icon in data.json,
+  // which keeps the file meaning the same thing to List Callouts.
+  if (callout.icon) rememberedIcons.set(callout, callout.icon);
+  const lastIcon = () => rememberedIcons.get(callout);
+
+  const group = container.createDiv({
+    cls: 'lc-marker-mode',
+    attr: { role: 'group', 'aria-label': 'Marker' },
+  });
+
+  const segment = (cls: string) =>
+    group.createEl('button', { cls: `lc-marker-segment ${cls}` });
+  const charBtn = segment('lc-marker-char');
+  const iconBtn = segment('lc-marker-icon');
+  const noneBtn = segment('lc-marker-none');
+  setIcon(noneBtn, 'ban');
+  setTooltip(noneBtn, 'No marker');
+  noneBtn.setAttribute('aria-label', 'No marker');
 
   const render = () => {
-    iconBtn.buttonEl.empty();
-    if (callout.icon) {
-      iconBtn.setIcon(callout.icon);
+    const mode = markerMode(callout);
+    group.setAttribute('style', calloutColorStyle(callout));
+
+    charBtn.empty();
+    const char = callout.char;
+    if (char && char.length <= MAX_TOGGLE_CHAR_LENGTH) {
+      charBtn.setText(char);
     } else {
-      iconBtn.setButtonText('Set icon');
+      setIcon(charBtn, 'type');
     }
-    clearBtn.extraSettingsEl.toggle(!!callout.icon);
+    setTooltip(charBtn, 'Show the character');
+    charBtn.setAttribute('aria-label', 'Show the character');
+
+    iconBtn.empty();
+    const icon = callout.icon ?? lastIcon();
+    setIcon(iconBtn, icon ?? 'smile-plus');
+    const iconLabel =
+      mode === 'icon' ? 'Change icon' : icon ? 'Show the icon' : 'Set icon';
+    setTooltip(iconBtn, iconLabel);
+    iconBtn.setAttribute('aria-label', iconLabel);
+
+    for (const [btn, value] of [
+      [charBtn, 'char'],
+      [iconBtn, 'icon'],
+      [noneBtn, 'none'],
+    ] as const) {
+      btn.toggleClass('is-active', mode === value);
+      btn.setAttribute('aria-pressed', String(mode === value));
+    }
   };
 
-  attachIconMenu(
+  const commit = () => {
+    render();
+    onChange();
+  };
+
+  const toggleMenu = attachIconMenu(
     iconBtn,
+    group,
     () => plugin.loadAllIcons(),
     (icon) => {
-      if (icon == null) {
-        delete callout.icon;
-      } else {
-        callout.icon = icon;
-      }
-      render();
-      onChange();
+      callout.icon = icon;
+      rememberedIcons.set(callout, icon);
+      delete callout.hideMarker;
+      commit();
     }
   );
 
+  charBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (markerMode(callout) === 'char') return;
+    delete callout.icon;
+    delete callout.hideMarker;
+    commit();
+  });
+
+  iconBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    const icon = callout.icon ?? lastIcon();
+    if (markerMode(callout) !== 'icon' && icon) {
+      callout.icon = icon;
+      delete callout.hideMarker;
+      commit();
+    } else {
+      toggleMenu();
+    }
+  });
+
+  noneBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (markerMode(callout) === 'none') return;
+    if (!callout.icon && lastIcon()) callout.icon = lastIcon();
+    callout.hideMarker = true;
+    commit();
+  });
+
   render();
+  return render;
 }
 
 /**
@@ -511,8 +611,11 @@ export function buildCalloutRow(
     inputContainer = containerEl.createDiv({ cls: 'lc-input-container' });
   }
 
-  const redrawPreview = () =>
+  let redrawMarkerControls = () => {};
+  const redrawPreview = () => {
     buildSettingCallout(calloutContainer, plugin.settings[index]);
+    redrawMarkerControls();
+  };
   const onChange = () => {
     void plugin.saveSettings();
     redrawPreview();
@@ -533,7 +636,12 @@ export function buildCalloutRow(
     redrawPreview();
   });
 
-  buildIconControls(inputContainer, plugin, plugin.settings[index], onChange);
+  redrawMarkerControls = buildMarkerControls(
+    inputContainer,
+    plugin,
+    plugin.settings[index],
+    onChange
+  );
   buildMarkerColorControls(inputContainer, plugin.settings[index], onChange);
 }
 
@@ -577,8 +685,11 @@ export class NewCalloutModal extends Modal {
         redraw();
       });
 
-    buildIconControls(inputContainer, this.plugin, this.callout, () =>
-      redraw()
+    const redrawMarkerControls = buildMarkerControls(
+      inputContainer,
+      this.plugin,
+      this.callout,
+      () => redraw()
     );
     buildMarkerColorControls(inputContainer, this.callout, () => redraw());
 
@@ -603,6 +714,7 @@ export class NewCalloutModal extends Modal {
 
     const redraw = () => {
       buildSettingCallout(previewEl, this.callout);
+      redrawMarkerControls();
 
       const value = char.getValue();
       const conflict = this.plugin.settings.some((c) => c.char === value);
