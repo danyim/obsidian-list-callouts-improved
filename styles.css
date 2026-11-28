@@ -737,17 +737,18 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
    plus the list's delete and drag buttons into eight lines per callout.
    Instead, two lines:
 
-     [color] [ char                ] [ & | * | o ]
-                                 [ link | o ] [x] [=]
+     [color] [ char                                ]
+     [ & | * | o ] [ link | o ]               [x] [=]
 
    The list's delete and drag buttons are appended to the control column
    after the marker controls, so for them to share the second line the
    controls have to be the column's own flex items: on a phone the column
    itself is the .lc-input-container (see buildCalloutRow) rather than a
-   child of it. An empty full-width item before the marker color toggle
-   (see buildCalloutRow) is what starts the second line, so it and the two
-   list buttons always wrap together, whatever the phone's width, and sit
-   at the right edge, under the marker toggle. */
+   child of it. An empty full-width item before the marker toggle (see
+   buildCalloutRow) is what starts the second line, whatever the phone's
+   width, which leaves the character input the whole first line. The two
+   toggles start the second line and the list's buttons keep to its right
+   edge, as in Obsidian's other list rows. */
 .is-phone .setting-item.lc-setting .setting-item-control {
   row-gap: 8px;
 }
@@ -771,7 +772,7 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
   margin-top: -8px;
 }
 
-.is-phone .setting-item.lc-setting .lc-marker-color-mode {
+.is-phone .setting-item.lc-setting .lc-marker-color-mode + .extra-setting-button {
   margin-left: auto;
 }
 

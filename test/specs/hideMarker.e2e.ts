@@ -253,7 +253,7 @@ describe('Marker toggle in the settings tab', function () {
     expect((await getSettings())[0].icon).toBe('lucide-star');
   });
 
-  it('keeps the toggle beside the character, and a phone row to two lines', async function () {
+  it('keeps the toggle beside the character, or under it in a two-line phone row', async function () {
     const layout = await browser.executeObsidian(({ app }) => {
       const row = (app as any).setting.activeTab.containerEl.querySelector(
         '.lc-setting'
@@ -269,15 +269,10 @@ describe('Marker toggle in the settings tab', function () {
           '.lc-input-container > :not(.lc-callout-container), .setting-item-control > .extra-setting-button'
         )
       )
-        // Obsidian sizes a dropdown with a transient copy of it, out of
-        // the flow; it is not a control.
+        // The phone row's line break has no height; it is not a control.
         .filter((el) => {
           const r = el.getBoundingClientRect();
-          return (
-            r.width > 0 &&
-            r.height > 0 &&
-            !el.classList.contains('is-measuring')
-          );
+          return r.width > 0 && r.height > 0;
         })
         .map(middle)
         .sort((a, b) => a - b);
@@ -287,14 +282,26 @@ describe('Marker toggle in the settings tab', function () {
       }
       const toggle = row.querySelector('.lc-marker-mode');
       const input = row.querySelector('.lc-input-container input[type="text"]');
+      const colorToggle = row.querySelector('.lc-marker-color-mode');
+      const sameLine = (a: Element | null, b: Element | null) =>
+        !!a && !!b && Math.abs(middle(a) - middle(b)) < 12;
       return {
         lines,
-        sameLineAsInput: Math.abs(middle(toggle) - middle(input)) < 12,
+        sameLineAsInput: sameLine(toggle, input),
+        sameLineAsColorToggle: sameLine(toggle, colorToggle),
       };
     });
-    expect(layout.sameLineAsInput).toBe(true);
-    // Only the phone's is a fixed viewport. A desktop test window is tiled
-    // with others on the test display and can be narrower than any real one.
-    if (await isMobile()) expect(layout.lines).toBe(2);
+    expect(layout.sameLineAsColorToggle).toBe(true);
+    if (await isMobile()) {
+      // A phone row gives the character input its first line and the
+      // marker toggles the second.
+      expect(layout.sameLineAsInput).toBe(false);
+      expect(layout.lines).toBe(2);
+    } else {
+      // Only the phone's is a fixed viewport, so the line count is checked
+      // there only: a desktop test window is tiled with others on the test
+      // display and can be narrower than any real one.
+      expect(layout.sameLineAsInput).toBe(true);
+    }
   });
 });

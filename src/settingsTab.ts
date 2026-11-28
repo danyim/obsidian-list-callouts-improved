@@ -531,8 +531,8 @@ const rememberedIcons = new WeakMap<Callout, string>();
  * what its marker shows, the character, an icon, or nothing. Each segment
  * shows what it would draw, and the chosen one takes the callout's colors,
  * so the toggle reads as a small copy of the preview above it. Icon-sized,
- * so on a phone it fits the line the character input is on, which shrinks
- * for it, and the row stays two lines.
+ * so on a phone it shares the row's second line with the marker color
+ * toggle and the list's buttons, and the row stays two lines.
  *
  * The icon segment opens the icon picker, unless there is an icon to bring
  * back: switching to the character or to nothing keeps the icon for the
@@ -701,15 +701,15 @@ export function buildCalloutRow(
     redrawPreview();
   });
 
+  // On a phone the marker toggles start the row's second line, with the
+  // list's delete and drag buttons after them (see styles.css).
+  if (Platform.isPhone) inputContainer.createDiv({ cls: 'lc-line-break' });
   const redrawMarkerToggle = buildMarkerControls(
     inputContainer,
     plugin,
     plugin.settings[index],
     onChange
   );
-  // On a phone the marker color toggle starts the row's second line, with
-  // the list's delete and drag buttons after it (see styles.css).
-  if (Platform.isPhone) inputContainer.createDiv({ cls: 'lc-line-break' });
   const redrawMarkerColor = buildMarkerColorControls(
     inputContainer,
     plugin.settings[index],

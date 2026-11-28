@@ -337,7 +337,9 @@ describe('Editing callouts', function () {
 
     expect(fit).not.toBeNull();
     expect(fit.textWidth).toBeLessThanOrEqual(fit.boxWidth);
-    expect(fit.sameLineAsIcon).toBe(true);
+    // On a phone the input has its line to itself, with the marker toggles
+    // under it (see the layout test in hideMarker.e2e.ts).
+    if (!(await isMobile())) expect(fit.sameLineAsIcon).toBe(true);
   });
 
   // The picker is positioned within its own row, which scrolls with the tab.
