@@ -259,6 +259,63 @@ describe('Adding a callout', function () {
   });
 });
 
+describe('The icon picker in a dialog still opening', function () {
+  before(async function () {
+    await browser.reloadObsidian({ vault: 'test/vaults/callouts' });
+  });
+
+  afterEach(async function () {
+    await dismissModal();
+    await closeSettings();
+  });
+
+  // A dialog animates into place as it opens; on a phone, Obsidian 1.15.1
+  // slides it up from script. A picker opened before the slide ended was
+  // placed from where its button was mid-slide, and measured from the
+  // moving dialog rather than the screen, so once the dialog stopped it sat
+  // too low, partly off screen (an intermittent CI failure of the test
+  // above). The "Add callout" click and the icon segment click go in one
+  // script here, so the picker always opens mid-slide.
+  it('ends up anchored and whole when opened mid-slide', async function () {
+    await openPluginSettings();
+    await browser.executeObsidian(({ app }) => {
+      const root = (app as any).setting.activeTab?.containerEl as HTMLElement;
+      const add =
+        root.querySelector<HTMLElement>('[aria-label="Add callout"]') ??
+        root.querySelector<HTMLElement>('.mod-add-item');
+      add?.click();
+      const doc = root.ownerDocument;
+      const modals = doc.querySelectorAll(
+        '.modal-container .modal:not(.mod-settings)'
+      );
+      modals[modals.length - 1]
+        ?.querySelector<HTMLElement>('.lc-marker-icon')
+        ?.click();
+    });
+
+    // Long enough for the slide to end; the picker should then have
+    // followed the dialog to where it stopped.
+    let geo: Awaited<ReturnType<typeof iconMenuGeometry>> = null;
+    await browser
+      .waitUntil(
+        async () => {
+          geo = await iconMenuGeometry();
+          return !!geo && geo.fullyVisible && geo.verticallyAnchored;
+        },
+        { timeout: 3000, interval: 250 }
+      )
+      .catch((): void => undefined);
+
+    expect(geo).not.toBeNull();
+    expect(geo.insideViewport).toBe(true);
+    // As in the test above: a tiled desktop test window can be too small
+    // for these; the emulated phone's fixed viewport, the case this is
+    // about, never is.
+    if (geo.roomToShow) expect(geo.fullyVisible).toBe(true);
+    if (geo.roomToAnchor) expect(geo.verticallyAnchored).toBe(true);
+  });
+});
+
 describe('Editing callouts', function () {
   before(async function () {
     await browser.reloadObsidian({ vault: 'test/vaults/callouts' });

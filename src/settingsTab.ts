@@ -178,6 +178,17 @@ function attachIconMenu(
         );
 
         menuRef.style.cssText = `position: fixed; top: ${top}px; left: ${left}px;`;
+
+        // While an ancestor has a transform (on a phone, Obsidian 1.15.1
+        // slides the dialog up into place with one), that ancestor rather
+        // than the viewport is the containing block for position: fixed,
+        // and the menu lands off by its offset. Measured and taken back.
+        const placed = menuRef.getBoundingClientRect();
+        const dx = placed.left - left;
+        const dy = placed.top - top;
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+          menuRef.style.cssText = `position: fixed; top: ${top - dy}px; left: ${left - dx}px;`;
+        }
         return;
       }
 
@@ -224,6 +235,33 @@ function attachIconMenu(
       }
 
       calcMenuPos();
+
+      // A dialog animates into place as it opens (1.15.1 slides a phone's
+      // up from script; earlier versions animate it in CSS), and a tap can
+      // open the menu before it gets there: placed from where the button
+      // was mid-way, the menu would be left off its button, partly off the
+      // screen, once the dialog stops. So the menu follows the button until
+      // the button has kept still for a few frames, within a second or so.
+      if (dialogEl) {
+        const menu = menuRef;
+        const STILL_FRAMES = 6;
+        const MAX_FRAMES = 90;
+        let last = '';
+        let still = 0;
+        let frames = 0;
+        const follow = () => {
+          if (menuRef !== menu) return;
+          calcMenuPos();
+          const r = btnEl.getBoundingClientRect();
+          const at = `${r.left},${r.top},${r.width},${r.height}`;
+          still = at === last ? still + 1 : 0;
+          last = at;
+          if (still < STILL_FRAMES && ++frames < MAX_FRAMES) {
+            btnEl.win.requestAnimationFrame(follow);
+          }
+        };
+        btnEl.win.requestAnimationFrame(follow);
+      }
 
       // Obsidian registers a couple of thousand icons and the list shows
       // about fifty of them at a time, so an element is only built when its
