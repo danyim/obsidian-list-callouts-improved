@@ -458,8 +458,8 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
    take whatever the row has left, so a tag callout's character such as
    `#activity/example` can be read in full. A flex-basis rather than a
    width: flex lines break by each item's basis, before any growing, so in
-   the Add callout dialog the marker color dropdown still fits on the same
-   line rather than being pushed onto one of its own. Typed so the color
+   the Add callout dialog the marker toggles still fit on the same line
+   rather than being pushed onto one of their own. Typed so the color
    inputs keep Obsidian's own width, which is what keeps their swatch a
    circle rather than a pill, and a direct child so the icon picker's
    search box, which opens inside this same container, keeps its own. */
@@ -495,15 +495,15 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
   min-height: 0;
 }
 
-/* Wraps: with the marker color controls there are up to six inputs, more
-   than a mobile settings row is wide. column-gap replaces what used to be
+/* Wraps: with the marker color toggle there are five controls, more than
+   a mobile settings row is wide. column-gap replaces what used to be
    two selectors scoped to .lc-setting instead (input margin-right, and
    margin-right on > button specifically) -- scoped that way, this same
    markup inside NewCalloutModal, outside .lc-setting entirely, rendered its
    input, "Set icon" button and color swatch flush against each other with
    no spacing at all. A flex gap here applies uniformly regardless of
-   container context or child element type, including the marker-color
-   controls' own <select>. The row gap is separate and smaller: it only
+   container context or child element type, including the marker
+   toggles' own groups. The row gap is separate and smaller: it only
    ever shows once wrapped, between rows of controls rather than between
    controls sitting side by side. */
 .lc-input-container {
@@ -608,8 +608,10 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
    The chosen segment is tinted like the callout's band and drawn in its
    marker color: a small copy of the marker the preview shows. Built from
    <button>s for focus and keyboard, so it undoes Obsidian's button styling,
-   phone widths included, inside the group. */
-.lc-marker-mode {
+   phone widths included, inside the group. The marker color toggle beside
+   it shares the look, as a second group of two segments. */
+.lc-marker-mode,
+.lc-marker-color-mode {
   display: inline-flex;
   flex: 0 0 auto;
   height: var(--input-height);
@@ -620,7 +622,7 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
   box-shadow: var(--input-shadow);
 }
 
-.lc-input-container .lc-marker-mode > .lc-marker-segment {
+.lc-input-container :is(.lc-marker-mode, .lc-marker-color-mode) > .lc-marker-segment {
   flex: 0 0 auto;
   width: calc(var(--input-height) - 6px);
   height: 100%;
@@ -637,12 +639,12 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
   --icon-size: var(--icon-s);
 }
 
-.lc-input-container .lc-marker-mode > .lc-marker-segment:hover {
+.lc-input-container :is(.lc-marker-mode, .lc-marker-color-mode) > .lc-marker-segment:hover {
   background-color: var(--background-modifier-hover);
   color: var(--text-normal);
 }
 
-.lc-input-container .lc-marker-mode > .lc-marker-segment.is-active {
+.lc-input-container :is(.lc-marker-mode, .lc-marker-color-mode) > .lc-marker-segment.is-active {
   background-color: rgba(var(--lc-callout-color), 0.2);
   color: rgb(var(--lc-callout-marker-color, var(--lc-callout-color)));
 }
@@ -653,7 +655,72 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
   color: var(--text-normal);
 }
 
-.lc-input-container .lc-marker-mode > .lc-marker-segment:focus-visible {
+.lc-input-container :is(.lc-marker-mode, .lc-marker-color-mode) > .lc-marker-segment:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+/* The marker color toggle's custom segment is a color input drawn as a
+   swatch: a dot of the marker color, ringed so a light one still reads.
+   The input fills the segment, so a click anywhere on it opens the picker.
+   With no color to show yet, the dot goes and a palette glyph, which lets
+   clicks through to the input, stands in for it. Obsidian's own color
+   input styling (its size, border and round swatch) is undone here. */
+.lc-marker-color-mode > .lc-marker-color {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lc-marker-color-mode > .lc-marker-color > input[type="color"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+  cursor: var(--cursor);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.lc-marker-color-mode > .lc-marker-color > input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+  width: var(--icon-s);
+  height: var(--icon-s);
+  margin: auto;
+}
+
+/* Obsidian sizes the swatch and shadows it (more so on hover and focus);
+   here it fills the wrapper above and the ring is its border, while the
+   segment carries the hover and focus states. */
+.lc-marker-color-mode > .lc-marker-color > input[type="color"]::-webkit-color-swatch {
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--background-modifier-border-hover);
+  border-radius: 50%;
+  box-shadow: none;
+}
+
+.lc-marker-color-mode > .lc-marker-color.is-unset > input[type="color"]::-webkit-color-swatch {
+  border-color: transparent;
+  background-color: transparent !important;
+}
+
+.lc-marker-color-placeholder {
+  display: none;
+  pointer-events: none;
+}
+
+.lc-marker-color-mode > .lc-marker-color.is-unset > .lc-marker-color-placeholder {
+  display: flex;
+}
+
+.lc-input-container .lc-marker-color-mode > .lc-marker-color:has(> input:focus-visible) {
   box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
 }
 
@@ -671,16 +738,16 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
    Instead, two lines:
 
      [color] [ char                ] [ & | * | o ]
-     [ Default marker color     ] [marker] [x] [=]
+                                 [ link | o ] [x] [=]
 
    The list's delete and drag buttons are appended to the control column
    after the marker controls, so for them to share the second line the
    controls have to be the column's own flex items: on a phone the column
    itself is the .lc-input-container (see buildCalloutRow) rather than a
-   child of it. The select's flex-basis is what starts the second line:
-   more than half the width, which the first line never leaves free. From
-   there it grows to fill whatever the marker picker and the two list
-   buttons leave, so those always sit at the right edge. */
+   child of it. An empty full-width item before the marker color toggle
+   (see buildCalloutRow) is what starts the second line, so it and the two
+   list buttons always wrap together, whatever the phone's width, and sit
+   at the right edge, under the marker toggle. */
 .is-phone .setting-item.lc-setting .setting-item-control {
   row-gap: 8px;
 }
@@ -696,13 +763,25 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
   min-width: 3.5em;
 }
 
+/* The break is a flex line of its own, so the column's row-gap lands on
+   both sides of it; the margin takes one of them back. */
+.is-phone .setting-item.lc-setting .lc-line-break {
+  flex: 0 0 100%;
+  height: 0;
+  margin-top: -8px;
+}
+
+.is-phone .setting-item.lc-setting .lc-marker-color-mode {
+  margin-left: auto;
+}
+
 /* Buttons keep the width of their content. A basis of auto
    rather than 0: Obsidian's ButtonComponent marks a button mod-loading
    (overflow: hidden, so no automatic minimum width) for as long as its
    click handler runs, and with a basis of 0 the button's hypothetical size
-   then falls to its padding -- room enough for the select below to jump
-   up a line for exactly the moment the icon picker measures the button
-   to position itself. auto defers to width, which Obsidian sets to 100%
+   then falls to its padding -- room enough for the marker color toggle to
+   jump up a line for exactly the moment the icon picker measures the
+   button to position itself. auto defers to width, which Obsidian sets to 100%
    on a phone; put back to its content so that is what the basis is. */
 .is-phone .setting-item.lc-setting .setting-item-control button {
   flex: 0 0 auto;
@@ -711,20 +790,8 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
 
 /* The marker toggle's segments are buttons too, and keep the toggle's own
    size rather than the content width above. */
-.is-phone .setting-item.lc-setting .lc-marker-mode > .lc-marker-segment {
+.is-phone .setting-item.lc-setting :is(.lc-marker-mode, .lc-marker-color-mode) > .lc-marker-segment {
   width: calc(var(--input-height) - 6px);
-}
-
-/* Flex breaks lines by each item's flex-basis, before any shrinking, so
-   the basis has to leave room on the second line for the marker picker and
-   both list buttons at their full size. min-width: 0 then lets the select
-   actually give up width below its label's once all three are there;
-   otherwise it would overflow the line instead. The label is cut short
-   with an ellipsis in that one case. */
-.is-phone .setting-item.lc-setting .setting-item-control select {
-  flex: 1 1 50%;
-  min-width: 0;
-  text-overflow: ellipsis;
 }
 
 .lc-error {

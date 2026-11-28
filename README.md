@@ -23,9 +23,9 @@ Characters, icons, and colors are all configurable, and you can add your own cal
 
 ![The plugin settings tab with the icon picker open and a tooltip naming the hovered icon, in light and dark mode](screenshots/settings-icon-picker.png)
 
-A callout's color paints both its marker and its background. If the marker is hard to read against a faint background, switch **Default marker color** to **Custom marker color** and pick a color for the marker alone. The background keeps the callout's color, and the marker color also applies to that callout's highlights:
+A callout's color paints both its marker and its background. If the marker is hard to read against a faint background, click the swatch in the marker color toggle, at the end of the callout's row, and pick a color for the marker alone. The link segment next to it puts the marker back on the callout's color, and the swatch keeps your color for one click if you change your mind. The background keeps the callout's color, and the marker color also applies to that callout's highlights:
 
-![A callout's settings row with the marker color dropdown on "Custom marker color", its preview showing a dark amber star on the callout's yellow background, and the marker color picker open below the second swatch, in light and dark mode](screenshots/settings-marker-color-picker.png)
+![A callout's settings row with its marker color toggle on the custom swatch, its preview showing a dark amber star on the callout's yellow background, and the marker color picker open below the swatch, in light and dark mode](screenshots/settings-marker-color-picker.png)
 
 A callout line shows two markers by default: the list's own bullet or number, then the callout's. Turn on **Hide bullets and numbers** in the settings tab and the callout marker stands in for the bullet, the way a checkbox does. A checkbox stays, since it can be clicked, and plain list items keep their bullets:
 

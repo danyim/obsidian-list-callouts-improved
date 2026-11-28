@@ -756,33 +756,47 @@ export function iconTooltipDelay(id: string): Promise<number | null> {
  * The picker may live in either window (the settings tab is a popout on 1.13
  * desktop), so both documents are searched, for the icon and the tooltip.
  */
-export async function iconTooltip(
+export function iconTooltip(
   id: string,
   timeout = 2000
 ): Promise<string | null> {
-  const hovered = await browser.executeObsidian(({ app }, wanted) => {
+  return hoverTooltip(`.lc-menu-icons .clickable-icon[data-icon="${id}"]`, {
+    timeout,
+  });
+}
+
+/**
+ * Hover the first element matching `selector` in the settings tab (or, as
+ * for the icon picker, the main window) and return the text of the tooltip
+ * that shows for it, or null if none appears within `timeout`. A tooltip
+ * reading `previous` does not count, so successive hovers can each wait for
+ * their own instead of reading the last one's before it goes.
+ *
+ * The hover is dispatched in-page; see `iconTooltip` above for why.
+ */
+export async function hoverTooltip(
+  selector: string,
+  { timeout = 2000, previous }: { timeout?: number; previous?: string } = {}
+): Promise<string | null> {
+  const hovered = await browser.executeObsidian(({ app }, sel) => {
     const root = (app as any).setting.activeTab?.containerEl as
       HTMLElement | undefined;
     const el = [root?.ownerDocument, document]
-      .map((d) =>
-        d?.querySelector<HTMLElement>(
-          `.lc-menu-icons .clickable-icon[data-icon="${wanted}"]`
-        )
-      )
+      .map((d) => d?.querySelector<HTMLElement>(sel))
       .find((e) => !!e);
     if (!el) return false;
 
     // The pointermove count Obsidian keeps is global, but the listener that
-    // keeps it is on the main window's document only; the picker may be in
+    // keeps it is on the main window's document only; the element may be in
     // a popout, whose pointermoves it never sees. So the warm-up goes to
-    // the main document, and the hover to the icon wherever it lives.
+    // the main document, and the hover to the element wherever it lives.
     const init = { pointerType: 'mouse', bubbles: true };
     document.dispatchEvent(new PointerEvent('pointermove', init));
     document.dispatchEvent(new PointerEvent('pointermove', init));
     el.dispatchEvent(new PointerEvent('pointerover', init));
     return true;
-  }, id);
-  if (!hovered) throw new Error(`Icon "${id}" not in the picker`);
+  }, selector);
+  if (!hovered) throw new Error(`Nothing matches ${selector}`);
 
   // Read in-page as well: WebDriver's getText returns only text on screen,
   // and a tooltip can hang past the edge of a tiled CI window.
@@ -798,10 +812,13 @@ export async function iconTooltip(
 
   let text: string | null = null;
   try {
-    await browser.waitUntil(async () => (text = await tooltipText()) !== null, {
-      timeout,
-      interval: 50,
-    });
+    await browser.waitUntil(
+      async () => {
+        text = await tooltipText();
+        return text !== null && text !== previous;
+      },
+      { timeout, interval: 50 }
+    );
   } catch {
     return null;
   }
@@ -1202,10 +1219,15 @@ export async function setRendering(rendering: Rendering): Promise<void> {
 
 /** What the marker color controls of one callout form currently show. */
 export interface MarkerColorControls {
-  /** The dropdown's value: 'default' or 'custom'. */
+  /** The chosen segment: 'default' or 'custom'. */
   mode: string;
-  /** The marker color picker's hex value, or null when it is not shown. */
+  /** The marker color picker's hex value, or null when not on custom. */
   picker: string | null;
+  /**
+   * The color the custom segment's swatch shows, as hex, or null when it
+   * shows the palette glyph instead.
+   */
+  swatch: string | null;
 }
 
 /** How the highlight band behind a callout preview is painted. */
@@ -1251,8 +1273,11 @@ function inCalloutForm<T>(
       }
       if (!root) throw new Error(`No callout form (index ${String(i)})`);
 
-      const select = root.querySelector<HTMLSelectElement>(
-        'select.lc-marker-color-mode'
+      const defaultBtn = root.querySelector<HTMLElement>(
+        '.lc-marker-color-mode .lc-marker-color-default'
+      );
+      const customSeg = root.querySelector<HTMLElement>(
+        '.lc-marker-color-mode .lc-marker-color'
       );
       const picker = root.querySelector<HTMLInputElement>(
         '.lc-marker-color input'
@@ -1276,12 +1301,28 @@ function inCalloutForm<T>(
             tint: getComputedStyle(bg, '::after').backgroundColor,
           };
         }
-        case 'read':
-          return { mode: select?.value ?? '', picker: picker?.value ?? null };
+        case 'read': {
+          const custom = !!customSeg?.classList.contains('is-active');
+          const isDefault = !!defaultBtn?.classList.contains('is-active');
+          return {
+            mode: custom ? 'custom' : isDefault ? 'default' : '',
+            picker: custom ? (picker?.value ?? null) : null,
+            swatch:
+              picker && !customSeg?.classList.contains('is-unset')
+                ? picker.value
+                : null,
+          };
+        }
         case 'mode':
-          if (!select) throw new Error('No marker color dropdown');
-          select.value = value;
-          select.dispatchEvent(new Event('change'));
+          // A DOM click on the color input does not open its picker (that
+          // takes a real user gesture), but does run the switch to custom.
+          if (value === 'custom') {
+            if (!picker) throw new Error('No marker color picker');
+            picker.click();
+          } else {
+            if (!defaultBtn) throw new Error('No default marker color button');
+            defaultBtn.click();
+          }
           return null;
         case 'pick':
           if (!picker) throw new Error('No marker color picker');
@@ -1303,7 +1344,7 @@ export function markerColorControls(
   return inCalloutForm(index, 'read');
 }
 
-/** Pick 'default' or 'custom' in the row's marker color dropdown. */
+/** Pick 'default' or 'custom' in the row's marker color toggle. */
 export async function setMarkerColorMode(
   index: number,
   mode: 'default' | 'custom'
@@ -1324,7 +1365,7 @@ export function modalMarkerColorControls(): Promise<MarkerColorControls> {
   return inCalloutForm(null, 'read');
 }
 
-/** Pick 'default' or 'custom' in the add-callout dialog's dropdown. */
+/** Pick 'default' or 'custom' in the add-callout dialog's toggle. */
 export async function setModalMarkerColorMode(
   mode: 'default' | 'custom'
 ): Promise<void> {

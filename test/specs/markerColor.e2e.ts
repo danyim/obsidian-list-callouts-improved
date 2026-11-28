@@ -10,6 +10,8 @@ import {
   ensureEditingMode,
   ensureReadingMode,
   getSettings,
+  hoverTooltip,
+  isMobile,
   markerColorControls,
   markerPaint,
   modalMarkerColorControls,
@@ -149,6 +151,7 @@ describe('Marker color in the settings tab', function () {
       expect(await markerColorControls(i)).toEqual({
         mode: 'default',
         picker: null,
+        swatch: null,
       });
     }
   });
@@ -160,6 +163,7 @@ describe('Marker color in the settings tab', function () {
     expect(await markerColorControls(0)).toEqual({
       mode: 'custom',
       picker: '#ffd600',
+      swatch: '#ffd600',
     });
     expect((await getSettings())[0].markerColor).toBe('255, 214, 0');
   });
@@ -176,11 +180,49 @@ describe('Marker color in the settings tab', function () {
     await pickMarkerColor(0, '#010203');
     await setMarkerColorMode(0, 'default');
 
+    // The swatch keeps showing the color custom would bring back.
     expect(await markerColorControls(0)).toEqual({
       mode: 'default',
       picker: null,
+      swatch: '#010203',
     });
     expect('markerColor' in (await getSettings())[0]).toBe(false);
+  });
+
+  it('brings the last marker color back on custom', async function () {
+    await setMarkerColorMode(0, 'custom');
+    await pickMarkerColor(0, '#010203');
+    await setMarkerColorMode(0, 'default');
+    await setMarkerColorMode(0, 'custom');
+
+    expect(await markerColorControls(0)).toEqual({
+      mode: 'custom',
+      picker: '#010203',
+      swatch: '#010203',
+    });
+    expect((await getSettings())[0].markerColor).toBe('1, 2, 3');
+  });
+
+  it('names every marker and marker color segment in a tooltip', async function () {
+    // No hover on a phone, so no tooltips.
+    if (await isMobile()) this.skip();
+
+    const segments: [string, string][] = [
+      ['.lc-marker-mode .lc-marker-char', 'Show the character'],
+      ['.lc-marker-mode .lc-marker-icon', 'Set icon'],
+      ['.lc-marker-mode .lc-marker-none', 'No marker'],
+      ['.lc-marker-color-default', "Marker uses the callout's color"],
+      ['.lc-marker-color input', 'Give the marker its own color'],
+    ];
+    let previous: string | undefined;
+    for (const [selector, label] of segments) {
+      const text = await hoverTooltip(`.lc-setting ${selector}`, {
+        timeout: 3000,
+        previous,
+      });
+      expect(text).toBe(label);
+      previous = label;
+    }
   });
 
   it('reopens a stored marker color as custom', async function () {
@@ -191,6 +233,7 @@ describe('Marker color in the settings tab', function () {
     expect(await markerColorControls(1)).toEqual({
       mode: 'custom',
       picker: '#040506',
+      swatch: '#040506',
     });
   });
 });
@@ -216,6 +259,7 @@ describe('Marker color in the add-callout dialog', function () {
     expect(await modalMarkerColorControls()).toEqual({
       mode: 'default',
       picker: null,
+      swatch: null,
     });
   });
 
