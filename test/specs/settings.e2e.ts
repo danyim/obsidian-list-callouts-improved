@@ -259,6 +259,85 @@ describe('Adding a callout', function () {
   });
 });
 
+describe('The icon picker in a dialog still opening', function () {
+  before(async function () {
+    await browser.reloadObsidian({ vault: 'test/vaults/callouts' });
+  });
+
+  afterEach(async function () {
+    await dismissModal();
+    await closeSettings();
+  });
+
+  // A dialog animates into place as it opens; on a phone, Obsidian 1.15.1
+  // slides it up from script. A picker opened before the slide ended was
+  // placed from where its button was mid-slide, and measured from the
+  // moving dialog rather than the screen, so once the dialog stopped it sat
+  // too low, partly off screen (an intermittent CI failure of the test
+  // above). The "Add callout" click and the icon segment click go in one
+  // script here, so the picker always opens mid-slide.
+  it('ends up anchored and whole when opened mid-slide', async function () {
+    await openPluginSettings();
+    await browser.executeObsidian(({ app }) => {
+      const root = (app as any).setting.activeTab?.containerEl as HTMLElement;
+      const add =
+        root.querySelector<HTMLElement>('[aria-label="Add callout"]') ??
+        root.querySelector<HTMLElement>('.mod-add-item');
+      add?.click();
+      const doc = root.ownerDocument;
+      const modals = doc.querySelectorAll(
+        '.modal-container .modal:not(.mod-settings)'
+      );
+      modals[modals.length - 1]
+        ?.querySelector<HTMLElement>('.lc-marker-icon')
+        ?.click();
+    });
+
+    // Measure only once the slide has ended, when the icon segment and the
+    // picker have both kept still for a few samples running: a sample taken
+    // mid-slide could look anchored and then drift. The picker should have
+    // followed the dialog to where it stopped.
+    const rects = () =>
+      browser.executeObsidian(({ app }) => {
+        const root = (app as any).setting.activeTab?.containerEl as
+          HTMLElement | undefined;
+        const doc = root?.ownerDocument ?? document;
+        const modals = doc.querySelectorAll(
+          '.modal-container .modal:not(.mod-settings)'
+        );
+        const btn = modals[modals.length - 1]?.querySelector('.lc-marker-icon');
+        const menu = doc.querySelector('.lc-menu');
+        if (!btn || !menu) return null;
+        const at = (r: DOMRect) => `${r.left},${r.top},${r.width},${r.height}`;
+        return `${at(btn.getBoundingClientRect())} ${at(menu.getBoundingClientRect())}`;
+      });
+    let last: string | null = null;
+    let still = 0;
+    await browser.waitUntil(
+      async () => {
+        const now = await rects();
+        still = now !== null && now === last ? still + 1 : 0;
+        last = now;
+        return still >= 3;
+      },
+      {
+        timeout: 5000,
+        interval: 150,
+        timeoutMsg: 'The dialog or the icon picker never kept still',
+      }
+    );
+
+    const geo = await iconMenuGeometry();
+    expect(geo).not.toBeNull();
+    expect(geo.insideViewport).toBe(true);
+    // As in the test above: a tiled desktop test window can be too small
+    // for these; the emulated phone's fixed viewport, the case this is
+    // about, never is.
+    if (geo.roomToShow) expect(geo.fullyVisible).toBe(true);
+    if (geo.roomToAnchor) expect(geo.verticallyAnchored).toBe(true);
+  });
+});
+
 describe('Editing callouts', function () {
   before(async function () {
     await browser.reloadObsidian({ vault: 'test/vaults/callouts' });
@@ -337,7 +416,9 @@ describe('Editing callouts', function () {
 
     expect(fit).not.toBeNull();
     expect(fit.textWidth).toBeLessThanOrEqual(fit.boxWidth);
-    expect(fit.sameLineAsIcon).toBe(true);
+    // On a phone the input has its line to itself, with the marker toggles
+    // under it (see the layout test in hideMarker.e2e.ts).
+    if (!(await isMobile())) expect(fit.sameLineAsIcon).toBe(true);
   });
 
   // The picker is positioned within its own row, which scrolls with the tab.

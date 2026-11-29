@@ -2,7 +2,6 @@ import {
   App,
   ButtonComponent,
   ColorComponent,
-  DropdownComponent,
   ExtraButtonComponent,
   Modal,
   Notice,
@@ -179,6 +178,17 @@ function attachIconMenu(
         );
 
         menuRef.style.cssText = `position: fixed; top: ${top}px; left: ${left}px;`;
+
+        // While an ancestor has a transform (on a phone, Obsidian 1.15.1
+        // slides the dialog up into place with one), that ancestor rather
+        // than the viewport is the containing block for position: fixed,
+        // and the menu lands off by its offset. Measured and taken back.
+        const placed = menuRef.getBoundingClientRect();
+        const dx = placed.left - left;
+        const dy = placed.top - top;
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+          menuRef.style.cssText = `position: fixed; top: ${top - dy}px; left: ${left - dx}px;`;
+        }
         return;
       }
 
@@ -225,6 +235,33 @@ function attachIconMenu(
       }
 
       calcMenuPos();
+
+      // A dialog animates into place as it opens (1.15.1 slides a phone's
+      // up from script; earlier versions animate it in CSS), and a tap can
+      // open the menu before it gets there: placed from where the button
+      // was mid-way, the menu would be left off its button, partly off the
+      // screen, once the dialog stops. So the menu follows the button until
+      // the button has kept still for a few frames, within a second or so.
+      if (dialogEl) {
+        const menu = menuRef;
+        const STILL_FRAMES = 6;
+        const MAX_FRAMES = 90;
+        let last = '';
+        let still = 0;
+        let frames = 0;
+        const follow = () => {
+          if (menuRef !== menu) return;
+          calcMenuPos();
+          const r = btnEl.getBoundingClientRect();
+          const at = `${r.left},${r.top},${r.width},${r.height}`;
+          still = at === last ? still + 1 : 0;
+          last = at;
+          if (still < STILL_FRAMES && ++frames < MAX_FRAMES) {
+            btnEl.win.requestAnimationFrame(follow);
+          }
+        };
+        btnEl.win.requestAnimationFrame(follow);
+      }
 
       // Obsidian registers a couple of thousand icons and the list shows
       // about fifty of them at a time, so an element is only built when its
@@ -392,56 +429,127 @@ function buildColorPicker(
   });
 }
 
+function rgbToHex(color: string) {
+  const { r, g, b } = parseRgb(color);
+  return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToRgb(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  return formatRgb({ r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 });
+}
+
 /**
- * The marker color controls of a callout: a dropdown that either leaves the
- * marker on the callout's color or opens a second picker for it. Edits
- * `callout` in place and calls `onChange` after each change.
+ * The marker color each callout last had, so its marker color toggle can
+ * bring it back after a switch to the callout's color, which drops it from
+ * the settings. Kept the way `rememberedIcons` is, for the same reasons.
+ */
+const rememberedMarkerColors = new WeakMap<Callout, string>();
+
+/**
+ * The marker color toggle of a callout: one control of two segments, styled
+ * like the marker toggle beside it. The first leaves the marker on the
+ * callout's color; the second gives it a color of its own and is the color
+ * picker for it.
  *
- * Switching to "custom" stores the callout's current color as the marker
- * color straight away, so the preview does not change until a color is
- * picked -- and so the dropdown reads "custom" again when the tab is reopened
- * even if none ever is.
+ * The custom segment is an `<input type="color">` drawn as a swatch, so a
+ * click on it both switches to custom and opens the picker. The switch
+ * stores a color straight away (the remembered one, or the callout's own,
+ * so the preview does not change until a color is picked), which keeps the
+ * toggle on custom when the tab is reopened even if none ever is. Switching
+ * back keeps the custom color for the session, and the segment shows it, so
+ * the next click starts from it. With none to show, the segment shows a
+ * palette glyph instead.
+ *
+ * Edits `callout` in place and calls `onChange` after each change. Returns
+ * what redraws the toggle, for when the callout's color changes.
  */
 function buildMarkerColorControls(
   container: HTMLElement,
   callout: Callout,
   onChange: () => void
-) {
-  let markerPicker: HTMLElement | null = null;
+): () => void {
+  if (callout.markerColor) {
+    rememberedMarkerColors.set(callout, callout.markerColor);
+  }
 
-  const showMarkerPicker = () => {
-    markerPicker = colorPicker(
-      container,
-      'lc-marker-color',
-      'Marker color',
-      callout.markerColor,
-      (color) => {
-        callout.markerColor = color;
-        onChange();
-      }
+  const group = container.createDiv({
+    cls: 'lc-marker-color-mode',
+    attr: { role: 'group', 'aria-label': 'Marker color' },
+  });
+
+  const defaultBtn = group.createEl('button', {
+    cls: 'lc-marker-segment lc-marker-color-default',
+  });
+  setIcon(defaultBtn, 'link-2');
+  const defaultLabel = "Marker uses the callout's color";
+  setTooltip(defaultBtn, defaultLabel);
+  defaultBtn.setAttribute('aria-label', defaultLabel);
+
+  // `lc-marker-color` wraps the input as the old picker's span did, which
+  // is what the README capture opens.
+  const customSeg = group.createSpan({
+    cls: 'lc-marker-segment lc-marker-color',
+  });
+  const input = customSeg.createEl('input', { type: 'color' });
+  const placeholder = customSeg.createSpan({
+    cls: 'lc-marker-color-placeholder',
+  });
+  setIcon(placeholder, 'palette');
+
+  const render = () => {
+    const custom = !!callout.markerColor;
+    const shown = callout.markerColor ?? rememberedMarkerColors.get(callout);
+    group.setAttribute('style', calloutColorStyle(callout));
+
+    input.value = rgbToHex(shown ?? callout.color);
+    customSeg.toggleClass('is-unset', !shown);
+
+    const customLabel = custom
+      ? 'Change the marker color'
+      : 'Give the marker its own color';
+    setTooltip(input, customLabel);
+    input.setAttribute('aria-label', customLabel);
+
+    defaultBtn.toggleClass('is-active', !custom);
+    defaultBtn.setAttribute('aria-pressed', String(!custom));
+    customSeg.toggleClass('is-active', custom);
+    // `aria-pressed` is a button state, which a color input can't take, so
+    // the choice is described instead.
+    input.setAttribute(
+      'aria-description',
+      custom ? 'Marker has its own color' : "Marker uses the callout's color"
     );
   };
 
-  new DropdownComponent(container)
-    .addOptions({
-      default: 'Default marker color',
-      custom: 'Custom marker color',
-    })
-    .setValue(callout.markerColor ? 'custom' : 'default')
-    .onChange((mode) => {
-      if (mode === 'custom') {
-        callout.markerColor = callout.color;
-        showMarkerPicker();
-      } else {
-        delete callout.markerColor;
-        markerPicker?.remove();
-        markerPicker = null;
-      }
-      onChange();
-    })
-    .selectEl.addClass('lc-marker-color-mode');
+  const commit = () => {
+    render();
+    onChange();
+  };
 
-  if (callout.markerColor) showMarkerPicker();
+  defaultBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (!callout.markerColor) return;
+    rememberedMarkerColors.set(callout, callout.markerColor);
+    delete callout.markerColor;
+    commit();
+  });
+
+  // Not prevented, so the picker still opens, from the value set here.
+  input.addEventListener('click', () => {
+    if (callout.markerColor) return;
+    callout.markerColor = rememberedMarkerColors.get(callout) ?? callout.color;
+    commit();
+  });
+
+  input.addEventListener('change', () => {
+    callout.markerColor = hexToRgb(input.value);
+    rememberedMarkerColors.set(callout, callout.markerColor);
+    commit();
+  });
+
+  render();
+  return render;
 }
 
 /**
@@ -466,8 +574,8 @@ const rememberedIcons = new WeakMap<Callout, string>();
  * what its marker shows, the character, an icon, or nothing. Each segment
  * shows what it would draw, and the chosen one takes the callout's colors,
  * so the toggle reads as a small copy of the preview above it. Icon-sized,
- * so on a phone it fits the line the character input is on, which shrinks
- * for it, and the row stays two lines.
+ * so on a phone it shares the row's second line with the marker color
+ * toggle and the list's buttons, and the row stays two lines.
  *
  * The icon segment opens the icon picker, unless there is an icon to bring
  * back: switching to the character or to nothing keeps the icon for the
@@ -636,13 +744,24 @@ export function buildCalloutRow(
     redrawPreview();
   });
 
-  redrawMarkerControls = buildMarkerControls(
+  // On a phone the marker toggles start the row's second line, with the
+  // list's delete and drag buttons after them (see styles.css).
+  if (Platform.isPhone) inputContainer.createDiv({ cls: 'lc-line-break' });
+  const redrawMarkerToggle = buildMarkerControls(
     inputContainer,
     plugin,
     plugin.settings[index],
     onChange
   );
-  buildMarkerColorControls(inputContainer, plugin.settings[index], onChange);
+  const redrawMarkerColor = buildMarkerColorControls(
+    inputContainer,
+    plugin.settings[index],
+    onChange
+  );
+  redrawMarkerControls = () => {
+    redrawMarkerToggle();
+    redrawMarkerColor();
+  };
 }
 
 /**
@@ -685,13 +804,21 @@ export class NewCalloutModal extends Modal {
         redraw();
       });
 
-    const redrawMarkerControls = buildMarkerControls(
+    const redrawMarkerToggle = buildMarkerControls(
       inputContainer,
       this.plugin,
       this.callout,
       () => redraw()
     );
-    buildMarkerColorControls(inputContainer, this.callout, () => redraw());
+    const redrawMarkerColor = buildMarkerColorControls(
+      inputContainer,
+      this.callout,
+      () => redraw()
+    );
+    const redrawMarkerControls = () => {
+      redrawMarkerToggle();
+      redrawMarkerColor();
+    };
 
     const errorEl = this.contentEl.createDiv({ cls: 'lc-error' });
 
