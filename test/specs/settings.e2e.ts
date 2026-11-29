@@ -293,19 +293,41 @@ describe('The icon picker in a dialog still opening', function () {
         ?.click();
     });
 
-    // Long enough for the slide to end; the picker should then have
+    // Measure only once the slide has ended, when the icon segment and the
+    // picker have both kept still for a few samples running: a sample taken
+    // mid-slide could look anchored and then drift. The picker should have
     // followed the dialog to where it stopped.
-    let geo: Awaited<ReturnType<typeof iconMenuGeometry>> = null;
-    await browser
-      .waitUntil(
-        async () => {
-          geo = await iconMenuGeometry();
-          return !!geo && geo.fullyVisible && geo.verticallyAnchored;
-        },
-        { timeout: 3000, interval: 250 }
-      )
-      .catch((): void => undefined);
+    const rects = () =>
+      browser.executeObsidian(({ app }) => {
+        const root = (app as any).setting.activeTab?.containerEl as
+          HTMLElement | undefined;
+        const doc = root?.ownerDocument ?? document;
+        const modals = doc.querySelectorAll(
+          '.modal-container .modal:not(.mod-settings)'
+        );
+        const btn = modals[modals.length - 1]?.querySelector('.lc-marker-icon');
+        const menu = doc.querySelector('.lc-menu');
+        if (!btn || !menu) return null;
+        const at = (r: DOMRect) => `${r.left},${r.top},${r.width},${r.height}`;
+        return `${at(btn.getBoundingClientRect())} ${at(menu.getBoundingClientRect())}`;
+      });
+    let last: string | null = null;
+    let still = 0;
+    await browser.waitUntil(
+      async () => {
+        const now = await rects();
+        still = now !== null && now === last ? still + 1 : 0;
+        last = now;
+        return still >= 3;
+      },
+      {
+        timeout: 5000,
+        interval: 150,
+        timeoutMsg: 'The dialog or the icon picker never kept still',
+      }
+    );
 
+    const geo = await iconMenuGeometry();
     expect(geo).not.toBeNull();
     expect(geo.insideViewport).toBe(true);
     // As in the test above: a tiled desktop test window can be too small

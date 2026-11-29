@@ -514,7 +514,12 @@ function buildMarkerColorControls(
     defaultBtn.toggleClass('is-active', !custom);
     defaultBtn.setAttribute('aria-pressed', String(!custom));
     customSeg.toggleClass('is-active', custom);
-    input.setAttribute('aria-pressed', String(custom));
+    // `aria-pressed` is a button state, which a color input can't take, so
+    // the choice is described instead.
+    input.setAttribute(
+      'aria-description',
+      custom ? 'Marker has its own color' : "Marker uses the callout's color"
+    );
   };
 
   const commit = () => {
