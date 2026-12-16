@@ -9,6 +9,7 @@ import {
   currentVersion,
   findings,
   parseScorecard,
+  scorecardRequest,
 } from './check-scorecard.mjs';
 
 const el = (tag, key, props) => ['$', tag, key, props];
@@ -150,6 +151,62 @@ describe('parseScorecard', () => {
   it('returns null for a page with no scorecard', () => {
     assert.equal(parseScorecard(page({ withScorecard: false })), null);
     assert.equal(parseScorecard('<html></html>'), null);
+  });
+});
+
+describe('deferred scorecard', () => {
+  const rows = [
+    `1:${JSON.stringify(
+      el('div', null, {
+        children: [
+          { id: 'overview', label: 'Overview', content: 'overview' },
+          { id: 'scorecard', label: 'Scorecard', content: '$h2a' },
+        ],
+      })
+    )}`,
+    `2a:${JSON.stringify({ id: 'action-id', bound: '$@2b' })}`,
+    '2b:[10543]',
+  ].join('\n');
+  const html = `<script>self.__next_f.push([1,${JSON.stringify(rows)}])</script>`;
+
+  it('reads the action and bound argument the page posts', () => {
+    assert.deepEqual(scorecardRequest(html), {
+      actionId: 'action-id',
+      body: '[10543]',
+    });
+  });
+
+  it('is null when the page carries the scorecard inline or has none', () => {
+    assert.equal(scorecardRequest(page()), null);
+    assert.equal(scorecardRequest('<html></html>'), null);
+  });
+
+  it('parses the scorecard rows from a server-action response', () => {
+    const response = `1:${JSON.stringify(
+      el('div', null, {
+        id: 'scorecard',
+        children: [
+          heading('Passed', 1),
+          el('div', 'pass:0:All good.', { children: 'All good.' }),
+          heading('Warnings', 1),
+          el('div', 'medium:0:Keep it clean.', {
+            children: el('span', null, { children: 'Keep it clean.' }),
+          }),
+        ],
+      })
+    )}`;
+
+    assert.deepEqual(
+      parseScorecard(response).map(({ heading, count, items }) => [
+        heading,
+        count,
+        items.length,
+      ]),
+      [
+        ['Passed', 1, 1],
+        ['Warnings', 1, 1],
+      ]
+    );
   });
 });
 

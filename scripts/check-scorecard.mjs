@@ -24,15 +24,8 @@ const SITE = 'https://community.obsidian.md/plugins/';
 // (`medium` for the lint warnings, so far) is a finding.
 const OK_SEVERITIES = new Set(['pass', 'info']);
 
-/** The RSC rows streamed in `html`, by row id. */
-function flightRows(html) {
-  let flight = '';
-  for (const m of html.matchAll(
-    /self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g
-  )) {
-    flight += JSON.parse(m[1]);
-  }
-
+/** The RSC rows in a flight payload, by row id. */
+function parseFlightRows(flight) {
   const rows = new Map();
   for (const line of flight.split('\n')) {
     // Only rows holding JSON. Module references (`I[...]`) and text rows
@@ -46,6 +39,21 @@ function flightRows(html) {
     }
   }
   return rows;
+}
+
+/**
+ * The RSC rows in an HTML page or a plain RSC response. A page streams them
+ * through `self.__next_f.push(...)` script tags; a server action answers
+ * with the rows themselves, one per line.
+ */
+function flightRows(html) {
+  let flight = '';
+  for (const m of html.matchAll(
+    /self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g
+  )) {
+    flight += JSON.parse(m[1]);
+  }
+  return parseFlightRows(flight || html);
 }
 
 /** `value` with each `"$L<id>"` reference replaced by the row it names. */
@@ -151,6 +159,49 @@ export function parseScorecard(html) {
   return scorecard.length > 0 ? scorecard : null;
 }
 
+/** Finds the object `{ id: 'scorecard', content }` in a resolved page row. */
+function findScorecardTab(value) {
+  if (Array.isArray(value)) {
+    for (const child of value) {
+      const found = findScorecardTab(child);
+      if (found) return found;
+    }
+  } else if (value && typeof value === 'object') {
+    if (value.id === 'scorecard' && typeof value.content === 'string') {
+      return value;
+    }
+    for (const child of Object.values(value)) {
+      const found = findScorecardTab(child);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/**
+ * The request that loads a page's deferred scorecard, when its HTML carries
+ * only a `$h<id>` placeholder for the tab. The tab is a Next.js server
+ * action: its id and bound argument are rows in the page payload, and POSTing
+ * them to the page URL returns the scorecard's RSC rows. Null when the page
+ * has no such placeholder (an older page or a non-deferred one).
+ */
+export function scorecardRequest(html) {
+  const rows = flightRows(html);
+  for (const row of rows.values()) {
+    if (!JSON.stringify(row).includes('"id":"scorecard"')) continue;
+    const tab = findScorecardTab(resolve(rows, row));
+    if (!tab) continue;
+    const ref = tab.content.match(/^\$h([0-9a-f]+)$/)?.[1];
+    if (!ref) continue;
+    const action = rows.get(ref);
+    const actionId = action?.id;
+    const bound = action?.bound?.match(/^\$@([0-9a-f]+)$/)?.[1];
+    if (typeof actionId !== 'string' || !bound || !rows.has(bound)) continue;
+    return { actionId, body: JSON.stringify(rows.get(bound)) };
+  }
+  return null;
+}
+
 /**
  * The version a plugin page lists as current, which is the release its
  * scorecard rates, or null when the page shows none. Obsidian scans a release
@@ -215,7 +266,29 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   }
 
   const html = await response.text();
-  const scorecard = parseScorecard(html);
+  let scorecard = parseScorecard(html);
+  if (!scorecard) {
+    const request = scorecardRequest(html);
+    if (request) {
+      const actionResponse = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Accept: 'text/x-component',
+          'Next-Action': request.actionId,
+          'Content-Type': 'text/plain;charset=UTF-8',
+        },
+        body: request.body,
+      });
+      if (!actionResponse.ok) {
+        console.error(
+          `Fetching the scorecard for ${url} returned ` +
+            `${actionResponse.status}.`
+        );
+        process.exit(1);
+      }
+      scorecard = parseScorecard(await actionResponse.text());
+    }
+  }
   if (!scorecard) {
     console.error(
       `Found no scorecard in ${url}. The page has likely changed shape; ` +
