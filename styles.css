@@ -706,9 +706,11 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
   box-shadow: none;
 }
 
-.lc-marker-color-mode > .lc-marker-color.is-unset > input[type="color"]::-webkit-color-swatch {
+/* Extra specificity, rather than !important, so the unset segment's palette
+   placeholder shows instead of the input's color. */
+.lc-input-container .lc-marker-color-mode > .lc-marker-color.is-unset > input[type="color"]::-webkit-color-swatch {
   border-color: transparent;
-  background-color: transparent !important;
+  background-color: transparent;
 }
 
 .lc-marker-color-placeholder {
@@ -720,7 +722,7 @@ li.task-list-item > .lc-li-wrapper > .task-list-item-checkbox {
   display: flex;
 }
 
-.lc-input-container .lc-marker-color-mode > .lc-marker-color:has(> input:focus-visible) {
+.lc-input-container .lc-marker-color-mode > .lc-marker-color:focus-within {
   box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
 }
 
