@@ -284,13 +284,22 @@ describe('The icon picker in a dialog still opening', function () {
         root.querySelector<HTMLElement>('[aria-label="Add callout"]') ??
         root.querySelector<HTMLElement>('.mod-add-item');
       add?.click();
-      const doc = root.ownerDocument;
-      const modals = doc.querySelectorAll(
-        '.modal-container .modal:not(.mod-settings)'
+      // On desktop the settings tab is a popout window, and the dialog opens
+      // in whichever window has focus. On a busy CI display that can be the
+      // main window rather than the settings one, so look in both.
+      const docs = [root.ownerDocument, document].filter(
+        (d, i, all): d is Document => !!d && all.indexOf(d) === i
       );
-      modals[modals.length - 1]
-        ?.querySelector<HTMLElement>('.lc-marker-icon')
-        ?.click();
+      let modal: HTMLElement | null = null;
+      for (const doc of docs) {
+        const modals = doc.querySelectorAll<HTMLElement>(
+          '.modal-container .modal:not(.mod-settings)'
+        );
+        if (modals.length) modal = modals[modals.length - 1];
+      }
+      const iconBtn = modal?.querySelector<HTMLElement>('.lc-marker-icon');
+      if (!iconBtn) throw new Error('no Add callout dialog to open the picker from');
+      iconBtn.click();
     });
 
     // Measure only once the slide has ended, when the icon segment and the
@@ -301,15 +310,24 @@ describe('The icon picker in a dialog still opening', function () {
       browser.executeObsidian(({ app }) => {
         const root = (app as any).setting.activeTab?.containerEl as
           HTMLElement | undefined;
-        const doc = root?.ownerDocument ?? document;
-        const modals = doc.querySelectorAll(
-          '.modal-container .modal:not(.mod-settings)'
+        const docs = [root?.ownerDocument, document].filter(
+          (d, i, all): d is Document => !!d && all.indexOf(d) === i
         );
-        const btn = modals[modals.length - 1]?.querySelector('.lc-marker-icon');
-        const menu = doc.querySelector('.lc-menu');
-        if (!btn || !menu) return null;
-        const at = (r: DOMRect) => `${r.left},${r.top},${r.width},${r.height}`;
-        return `${at(btn.getBoundingClientRect())} ${at(menu.getBoundingClientRect())}`;
+        for (const doc of docs) {
+          const menu = doc.querySelector('.lc-menu');
+          if (!menu) continue;
+          const modals = doc.querySelectorAll(
+            '.modal-container .modal:not(.mod-settings)'
+          );
+          const btn = modals[modals.length - 1]?.querySelector(
+            '.lc-marker-icon'
+          );
+          if (!btn) return null;
+          const at = (r: DOMRect) =>
+            `${r.left},${r.top},${r.width},${r.height}`;
+          return `${at(btn.getBoundingClientRect())} ${at(menu.getBoundingClientRect())}`;
+        }
+        return null;
       });
     let last: string | null = null;
     let still = 0;
